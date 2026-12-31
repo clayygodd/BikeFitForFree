@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f16" />
+  <meta name="description" content="Free, private, zero-install side-view bike fit video analyzer running 100% in your browser." />
+  <title>BikeFitForFree — Free Browser Bike Fit Analyzer</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand" id="btn-home" title="Session library">
+      <span class="brand-dot"></span>
+      <span class="brand-name">BikeFitForFree</span>
+      <span class="privacy-chip" title="All AI pose tracking and video export run locally inside your browser — videos never leave your device.">100% On-Device</span>
+    </div>
+
+    <div class="topbar-center" id="session-header-controls" style="display:none;">
+      <input id="session-name-input" class="session-title-input" type="text" placeholder="Session name" aria-label="Session name" />
+      <span id="save-indicator" class="save-badge">Saved locally</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-theme-toggle" class="btn btn-ghost btn-theme" type="button" title="Switch Day / Night mode" aria-label="Switch Day / Night mode">☀️</button>
+      <a class="btn btn-kofi" href="https://ko-fi.com/bikefitforfree" target="_blank" rel="noopener noreferrer" title="Support BikeFitForFree on Ko-Fi">☕ Ko-Fi</a>
+      <button id="btn-sessions-drawer" class="btn btn-ghost">Sessions</button>
+      <button id="btn-compare" class="btn btn-ghost">Compare</button>
+      <button id="btn-new-upload" class="btn btn-primary">+ New Video</button>
+    </div>
+  </header>
+
+  <!-- Landing / Empty State + Session Library -->
+  <main id="landing-view" class="landing-view">
+    <section class="upload-hero">
+      <h1>Free Side-View Bike Fit Video Analyzer</h1>
+      <p class="subtitle">
+        Drop a stationary trainer clip to automatically track cycling angles, drag joints to refine landmarks, check BDC/TDC/3 o'clock KOPS & hip bounce, and export slow-mo MP4s — <strong>100% free and private inside your browser</strong>.
+      </p>
+
+      <div id="dropzone" class="dropzone">
+        <input id="file-input" type="file" accept="video/*,.mp4,.mov,.webm" aria-label="Upload cycling video file" hidden />
+        <div class="dropzone-icon">▶</div>
+        <div class="dropzone-title">Drop a cycling video here or tap to browse</div>
+        <div class="dropzone-hint">MP4, MOV, WebM — side view facing left or right (15–30s steady pedaling works best)</div>
+
+        <div class="upload-options" id="upload-options-bar">
+          <label class="inline-field">
+            <span>Pose Model:</span>
+            <select id="upload-model-select">
+              <option value="heavy" selected>Heavy (Most Accurate)</option>
+              <option value="full">Full (Balanced)</option>
+              <option value="lite">Lite (Fastest / Mobile)</option>
+            </select>
+          </label>
+          <label class="inline-field">
+            <span>Sample Rate:</span>
+            <select id="upload-fps-select">
+              <option value="30" selected>30 fps (Smooth)</option>
+              <option value="20">20 fps (Faster)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="demo-cta-row" id="demo-cta-row">
+          <button type="button" id="btn-try-demo" class="btn btn-accent">⚡ Try 1-Click Demo Session (No Video Needed)</button>
+        </div>
+      </div>
+
+      <details class="filming-guide">
+        <summary>Filming Tips for Accurate Angles (10-second checklist)</summary>
+        <ul class="filming-tips-list">
+          <li><strong>Camera height:</strong> Place your phone at <strong>hip / saddle height</strong>, square to the bike to minimize parallax error.</li>
+          <li><strong>Distance:</strong> Stand <strong>2.5–3 m (8–10 ft)</strong> away so the full bike and rider fit comfortably without wide-angle distortion.</li>
+          <li><strong>Level lens:</strong> Keep the phone level — or use the built-in <strong>Level Horizon</strong> tool on your floor/baseboard afterward.</li>
+          <li><strong>Contrast & lighting:</strong> Use <strong>bright lighting</strong> (reduces phone shutter motion blur) and wear a <strong>fitted jersey</strong> (for accurate back contour) plus <strong>light/contrasting shoes or socks</strong> if your crankset is black.</li>
+          <li><strong>Steady cadence:</strong> Warm up first, then record <strong>15–30 seconds</strong> of smooth, seated pedaling at your normal riding cadence.</li>
+        </ul>
+      </details>
+
+      <div id="upload-progress-card" class="progress-card" style="display:none;">
+        <div class="progress-header">
+          <span id="upload-progress-label">Preparing video...</span>
+          <div class="progress-right">
+            <span id="upload-progress-pct">0%</span>
+            <button id="btn-cancel-analysis" class="btn btn-xs btn-ghost btn-danger">Cancel</button>
+          </div>
+        </div>
+        <div class="progress-track">
+          <div id="upload-progress-fill" class="progress-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sessions-section">
+      <div class="section-row">
+        <h2>Saved Browser Sessions</h2>
+        <span id="session-count-badge" class="muted-text">0 sessions</span>
+      </div>
+      <div id="sessions-grid" class="sessions-grid"></div>
+    </section>
+  </main>
+
+  <!-- Main Editor Workspace -->
+  <main id="workspace-view" class="workspace-view" style="display:none;">
+    <section class="stage-column">
+      <!-- Tool Mode Bar -->
+      <div class="toolbar">
+        <div class="tool-group" role="group" aria-label="Edit mode">
+          <button class="tool-btn active" data-mode="keyframe" title="Drag any joint dot to pin this frame and blend smoothly nearby">
+            Keyframe Pin
+          </button>
+          <button class="tool-btn" data-mode="offset" title="Drag any joint dot to apply a constant anatomical offset across the entire video">
+            Anatomical Offset
+          </button>
+          <button class="tool-btn" data-mode="horizon" title="Click 2 points along your floor/baseboard or wheel axles to level camera tilt">
+            Level Horizon
+          </button>
+        </div>
+
+        <div id="mode-subcontrols" class="mode-subcontrols">
+          <label id="pin-radius-wrap" class="inline-mini">
+            <span>Blend:</span>
+            <input id="pin-radius-input" type="range" min="3" max="30" value="12" />
+            <span id="pin-radius-val">12f</span>
+          </label>
+          <button id="btn-clear-frame-pins" class="btn btn-xs btn-ghost" title="Remove keyframe pins on current frame">Clear Frame Pins</button>
+          <button id="btn-reset-edits" class="btn btn-xs btn-ghost" title="Reset all manual joint offsets and pins">Reset All</button>
+          <span id="horizon-badge" class="horizon-pill" style="display:none;">Tilt: 0.0°</span>
+          <button id="btn-clear-horizon" class="btn btn-xs btn-ghost" style="display:none;">Clear Level</button>
+        </div>
+      </div>
+
+      <!-- Video + Canvas Viewport -->
+      <div class="viewport-shell" id="viewport-shell">
+        <div class="viewport-inner" id="viewport-inner">
+          <video id="video-el" playsinline muted preload="auto"></video>
+          <canvas id="demo-canvas" style="display:none;"></canvas>
+          <canvas id="overlay-canvas"></canvas>
+          <div id="canvas-tooltip" class="canvas-tooltip" style="display:none;"></div>
+        </div>
+        <div id="analyzing-overlay" class="analyzing-overlay" style="display:none;">
+          <div class="analyzing-box">
+            <div class="spinner"></div>
+            <div id="analyzing-msg" class="analyzing-msg">Analyzing pose...</div>
+            <div class="progress-track">
+              <div id="analyzing-fill" class="progress-fill" style="width:5%"></div>
+            </div>
+            <button id="btn-cancel-reanalyze" class="btn btn-xs btn-ghost btn-danger small-gap">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Transport & Timeline Bar -->
+      <div class="transport-bar">
+        <div class="transport-left">
+          <button id="btn-play" class="btn btn-icon" title="Play / Pause (Space)">▶</button>
+          <button id="btn-prev-frame" class="btn btn-xs btn-ghost" title="Previous frame (←)">-1f</button>
+          <button id="btn-next-frame" class="btn btn-xs btn-ghost" title="Next frame (→)">+1f</button>
+          <select id="preview-speed" class="mini-select" title="Preview playback speed" aria-label="Preview playback speed">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+          </select>
+        </div>
+
+        <div class="scrubber-wrap">
+          <input id="frame-scrubber" type="range" min="0" max="100" value="0" aria-label="Video frame scrubber" />
+          <div id="trim-highlight" class="trim-highlight"></div>
+        </div>
+
+        <div class="transport-right">
+          <span id="frame-readout" class="mono-readout">F 0 / 0 · 0.00s</span>
+        </div>
+      </div>
+
+      <div class="quick-nav-bar">
+        <div class="quick-group">
+          <button id="btn-jump-bdc" class="btn btn-xs btn-accent">Best BDC</button>
+          <button id="btn-jump-tdc" class="btn btn-xs btn-ghost">Best TDC</button>
+          <button id="btn-jump-three" class="btn btn-xs btn-ghost" title="Jump to 3 o'clock (KOPS check)">3 o'clock</button>
+          <button id="btn-prev-bdc" class="btn btn-xs btn-ghost">◀ Prev BDC</button>
+          <button id="btn-next-bdc" class="btn btn-xs btn-ghost">Next BDC ▶</button>
+        </div>
+        <div class="quick-group">
+          <span class="muted-text" id="trim-label">Trim: 0–0</span>
+          <button id="btn-set-in" class="btn btn-xs btn-ghost">Set In [</button>
+          <button id="btn-set-out" class="btn btn-xs btn-ghost">Set Out ]</button>
+          <button id="btn-reset-trim" class="btn btn-xs btn-ghost">Full Clip</button>
+        </div>
+      </div>
+
+      <!-- Interactive Pedal-Stroke Angle Chart -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <div class="chart-title-group">
+            <span class="card-title">Pedal-Stroke Angles</span>
+            <span class="legend-item"><i class="dot dot-green"></i>Knee</span>
+            <span class="legend-item"><i class="dot dot-cyan"></i>Hip</span>
+            <span class="legend-item"><i class="dot dot-amber"></i>Torso</span>
+            <span class="legend-item"><i class="marker-bdc"></i>BDC</span>
+            <span class="legend-item"><i class="marker-tdc"></i>TDC</span>
+          </div>
+          <span class="muted-text">Click chart to jump to any frame</span>
+        </div>
+        <canvas id="angle-chart" height="150"></canvas>
+      </div>
+    </section>
+
+    <!-- Right Inspector Sidebar -->
+    <aside class="inspector-column">
+      <div class="inspector-tabs">
+        <button class="tab-btn active" data-tab="fit">Fit Analysis</button>
+        <button class="tab-btn" data-tab="overlay">Overlay & Pose</button>
+        <button class="tab-btn" data-tab="export">Export</button>
+      </div>
+
+      <!-- Tab 1: Fit Analysis -->
+      <div class="tab-pane active" id="tab-fit">
+        <div class="card">
+          <label class="field-label" for="preset-select">Riding Style Preset</label>
+          <select id="preset-select" class="full-select"></select>
+          <div id="preset-desc" class="muted-text small-gap"></div>
+
+          <div class="divider"></div>
+          <div class="field-label">Flexibility Level <span id="flex-hint" class="muted-text"></span></div>
+          <div class="segmented segmented-3" id="flexibility-group">
+            <button class="seg-btn" data-val="low">Low</button>
+            <button class="seg-btn active" data-val="average">Average</button>
+            <button class="seg-btn" data-val="high">High</button>
+          </div>
+
+          <div class="small-gap">
+            <div class="field-label">Any Discomfort? (Prioritizes Fit Plan)</div>
+            <div id="pain-chips" class="pain-chips"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-row">
+            <span class="card-title">Pedal-Stroke Summary</span>
+            <span id="cadence-pill" class="pill-neutral">-- RPM</span>
+          </div>
+          <div id="tracking-quality-banner" class="variance-banner" style="display:none;"></div>
+          <div id="variance-banner" class="variance-banner" style="display:none;"></div>
+          <div id="metrics-grid" class="metrics-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Ranked Fit Plan</div>
+          <div id="medical-disclaimer" class="disclaimer-box" style="display:none;"></div>
+          <div id="cues-list" class="cues-list"></div>
+        </div>
+
+        <div class="card">
+          <label class="field-label" for="session-notes">Session Notes</label>
+          <textarea id="session-notes" class="notes-area" rows="3" placeholder="e.g., Saddle 725mm, raised +5mm from baseline, 100mm stem..."></textarea>
+        </div>
+      </div>
+
+      <!-- Tab 2: Overlay & Pose -->
+      <div class="tab-pane" id="tab-overlay">
+        <div class="card">
+          <div class="card-title">Angles & Guides Shown</div>
+          <div class="toggle-grid">
+            <label class="check-item"><input type="checkbox" id="chk-shoulder" checked /> Shoulder</label>
+            <label class="check-item"><input type="checkbox" id="chk-torso" checked /> Torso</label>
+            <label class="check-item"><input type="checkbox" id="chk-hip" checked /> Hip</label>
+            <label class="check-item"><input type="checkbox" id="chk-knee" checked /> Knee</label>
+            <label class="check-item"><input type="checkbox" id="chk-foot" checked /> Foot Pitch</label>
+            <label class="check-item"><input type="checkbox" id="chk-elbow" /> Elbow</label>
+            <label class="check-item"><input type="checkbox" id="chk-ankle" /> Ankle</label>
+            <label class="check-item"><input type="checkbox" id="chk-kops" /> KOPS Plumb</label>
+            <label class="check-item"><input type="checkbox" id="chk-orbit" /> Ankle Orbit</label>
+            <label class="check-item"><input type="checkbox" id="chk-back-contour" /> Back Contour</label>
+          </div>
+
+          <div class="divider"></div>
+          <div class="field-label">Knee Angle Convention</div>
+          <div class="segmented" id="knee-conv-group">
+            <button class="seg-btn active" data-val="extension">Extension (142.7°)</button>
+            <button class="seg-btn" data-val="flexion">Flexion (37.3°)</button>
+          </div>
+
+          <div class="divider"></div>
+          <label class="check-item"><input type="checkbox" id="chk-fit-colors" /> Color overlay by fit zone</label>
+          <label class="check-item"><input type="checkbox" id="chk-hud" /> Show corner HUD readout</label>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Tracking & Camera</div>
+          <div class="field-label">Camera-Facing Side <span id="detected-side-hint" class="muted-text"></span></div>
+          <div class="segmented" id="side-group">
+            <button class="seg-btn" data-val="left">Left Side (Facing ←)</button>
+            <button class="seg-btn" data-val="right">Right Side (Facing →)</button>
+          </div>
+
+          <div class="slider-row">
+            <label class="field-label" for="smoothing-slider">Temporal Smoothing: <strong id="smoothing-val">7</strong></label>
+            <input id="smoothing-slider" type="range" min="0" max="15" step="1" value="7" />
+          </div>
+
+          <div class="divider" id="reanalyze-divider"></div>
+          <div id="reanalyze-section">
+            <label class="field-label" for="reanalyze-model">Re-run Pose Detection</label>
+            <div class="inline-action">
+              <select id="reanalyze-model" class="full-select">
+                <option value="heavy">MediaPipe Heavy (Accurate)</option>
+                <option value="full">MediaPipe Full (Balanced)</option>
+                <option value="lite">MediaPipe Lite (Fastest)</option>
+              </select>
+              <button id="btn-reanalyze" class="btn btn-ghost">Re-run</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Active Joint Corrections</div>
+          <div id="corrections-summary" class="muted-text">No manual offsets or keyframe pins yet. Drag any green dot on the video to adjust.</div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Export -->
+      <div class="tab-pane" id="tab-export">
+        <div class="card">
+          <div class="card-title">Export Annotated MP4 Video</div>
+          <label class="field-label" for="export-speed">Playback Speed</label>
+          <select id="export-speed" class="full-select">
+            <option value="1">1× (Original Speed)</option>
+            <option value="0.5" selected>0.5× (Half-Speed Slow-Mo — Recommended)</option>
+            <option value="0.25">0.25× (Quarter-Speed Slow-Mo)</option>
+          </select>
+
+          <div class="small-gap">
+            <label class="check-item"><input type="checkbox" id="exp-trim" checked /> Export trimmed range only</label>
+            <label class="check-item"><input type="checkbox" id="exp-fit-colors" /> Color angles by fit zone (unchecked = pure green like reference)</label>
+            <label class="check-item"><input type="checkbox" id="exp-hud" /> Burn compact corner HUD & phase badge</label>
+          </div>
+
+          <button id="btn-export-mp4" class="btn btn-primary full-width small-gap">Render & Download MP4</button>
+
+          <div id="export-progress-wrap" class="small-gap" style="display:none;">
+            <div class="progress-header">
+              <span id="export-progress-label">Rendering video...</span>
+              <span id="export-progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="export-progress-fill" class="progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Annotated PNG Snapshots</div>
+          <div class="btn-stack">
+            <button id="btn-snap-current" class="btn btn-ghost full-width">Download Current Frame PNG</button>
+            <button id="btn-snap-bdc" class="btn btn-ghost full-width">Download Best BDC Frame PNG</button>
+            <button id="btn-snap-tdc" class="btn btn-ghost full-width">Download Best TDC Frame PNG</button>
+            <button id="btn-snap-three" class="btn btn-ghost full-width">Download Best 3 o'clock (KOPS) PNG</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Angle Data Export</div>
+          <div class="btn-row">
+            <button id="btn-export-csv" class="btn btn-ghost">Download CSV</button>
+            <button id="btn-export-json" class="btn btn-ghost">Download JSON</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Compare Modal -->
+  <div id="compare-modal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h3>Before / After Session Comparison</h3>
+        <button id="btn-close-compare" class="btn btn-xs btn-ghost">✕</button>
+      </div>
+      <div class="compare-selectors">
+        <label class="field-col">
+          <span>Before (Baseline)</span>
+          <select id="compare-a" class="full-select"></select>
+        </label>
+        <label class="field-col">
+          <span>After (Adjusted)</span>
+          <select id="compare-b" class="full-select"></select>
+        </label>
+        <button id="btn-run-compare" class="btn btn-primary">Compare</button>
+      </div>
+
+      <div class="compare-visual-toolbar">
+        <div class="segmented segmented-3" id="compare-pose-group">
+          <button class="seg-btn active" data-pose="bdc">Best BDC</button>
+          <button class="seg-btn" data-pose="tdc">Best TDC</button>
+          <button class="seg-btn" data-pose="three_oclock">3 o'clock</button>
+        </div>
+        <button id="btn-download-compare-png" class="btn btn-accent btn-xs">Download Side-by-Side PNG</button>
+      </div>
+
+      <div id="compare-visuals" class="compare-visuals">
+        <div class="compare-frame-box">
+          <span id="cmp-label-a" class="compare-frame-badge">Before</span>
+          <canvas id="cmp-canvas-a"></canvas>
+        </div>
+        <div class="compare-frame-box">
+          <span id="cmp-label-b" class="compare-frame-badge compare-frame-badge-after">After</span>
+          <canvas id="cmp-canvas-b"></canvas>
+        </div>
+      </div>
+
+      <div id="compare-results" class="compare-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" style="display:none;"></div>
+
+  <footer class="site-footer">
+    <span><strong>BikeFitForFree</strong> — 100% free, private, on-device bike fit analysis.</span>
+    <a href="https://ko-fi.com/bikefitforfree" target="_blank" rel="noopener noreferrer">☕ Buy me a coffee on Ko-Fi</a>
+  </footer>
+
+  <script type="module" src="./ui/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+.venv/
+**/.venv/
+.scratch/
+__pycache__/
+**/__pycache__/
+*.pyc
+sessions/
+**/sessions/
+models/
+**/models/
+.pytest_cache/
+**/.pytest_cache/
+*.mp4
+*.mov
